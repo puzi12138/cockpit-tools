@@ -1,5 +1,5 @@
 name: Cockpit Linux Rust validation
-run-name: Linux Rust validation (SSH OAuth projection #3495)
+run-name: Linux Rust validation (API service configuration #3512)
 on:
   push:
     branches:
@@ -26,9 +26,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Use exact #3495 candidate source
+      - name: Use exact #3512 candidate source
         run: |
-          git switch --detach 12026a76257faa0086c5476bf93107b5785c4877
+          git switch --detach 54330dfbb3b04eb5e3cad19f36b448ec965a0cc8
           printf 'Source: `%s`\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           printf 'Kernel: `%s`\n' "$(uname -srm)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -71,16 +71,18 @@ jobs:
           workspaces: '. -> target'
           cache-workspace-crates: 'false'
 
-      - name: Run SSH OAuth projection tests
+      - name: Run API service switch and detach regressions
         shell: bash
         run: |
-          test "$(git rev-parse HEAD)" = "12026a76257faa0086c5476bf93107b5785c4877"
-          sandbox="$RUNNER_TEMP/cockpit-rust-ssh-reconnect"
+          test "$(git rev-parse HEAD)" = "54330dfbb3b04eb5e3cad19f36b448ec965a0cc8"
+          sandbox="$RUNNER_TEMP/cockpit-rust-api-service-switch"
           mkdir -p "$sandbox"/{home,config,cache,data,state}
           export XDG_CONFIG_HOME="$sandbox/config" XDG_CACHE_HOME="$sandbox/cache"
           export XDG_DATA_HOME="$sandbox/data" XDG_STATE_HOME="$sandbox/state"
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           export HOME="$sandbox/home"
-          cargo test --locked -p cockpit-tools --lib codex_app_injection::ssh_reconnect::tests::reconnect_ -- --test-threads=3 | tee "$RUNNER_TEMP/ssh-reconnect-cargo.log"
-          grep -F '4 passed; 0 failed' "$RUNNER_TEMP/ssh-reconnect-cargo.log"
-          printf '\nSSH OAuth projection regression: 4 passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          cargo test --locked -p cockpit-tools --lib api_service_switch_tests -- --test-threads=3 | tee "$RUNNER_TEMP/api-service-switch.log"
+          grep -F '5 passed; 0 failed' "$RUNNER_TEMP/api-service-switch.log"
+          cargo test --locked -p cockpit-tools --lib api_service_detach_catalog_tests -- --test-threads=3 | tee "$RUNNER_TEMP/api-service-detach.log"
+          grep -F '2 passed; 0 failed' "$RUNNER_TEMP/api-service-detach.log"
+          printf '\nAPI service switch: 5 passed. API service detach: 2 passed.\n' >> "$GITHUB_STEP_SUMMARY"
