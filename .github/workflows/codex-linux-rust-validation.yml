@@ -1,0 +1,86 @@
+name: Cockpit Linux Rust validation
+run-name: Linux Rust validation (WorkBuddy and Cockpit patches)
+on:
+  push:
+    branches:
+      - 'codex-ci/linux-rust-20261207-mxcvfjre'
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    name: Workspace Rust tests on Ubuntu 22.04
+    if: github.repository == 'puzi12138/cockpit-tools'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 75
+    env:
+      CARGO_BUILD_JOBS: '3'
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_DEV_DEBUG: '0'
+      CARGO_TERM_COLOR: never
+    steps:
+      - name: Fetch validation branch
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - name: Use exact upstream source
+        run: |
+          git switch --detach 3f53d0f10ca492be83f716bb8bf742ec593eaa74
+          printf 'Source: `%s`\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Kernel: `%s`\n' "$(uname -srm)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install upstream Linux dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libssl-dev libnm-dev patchelf
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Restore frontend inputs
+        id: frontend
+        uses: actions/cache@v5
+        with:
+          path: dist
+          key: linux-rust-validation-frontend-${{ hashFiles('package-lock.json', 'src/**', 'public/**', 'vite.config.ts', 'tsconfig*.json', 'index.html') }}
+
+      - name: Build upstream frontend inputs
+        if: steps.frontend.outputs.cache-hit != 'true'
+        run: |
+          npm ci --prefer-offline --no-audit --no-fund
+          npm run sync-version
+          node scripts/check_locales.cjs
+          npm run typecheck
+          npm exec -- vite build
+
+      - name: Set up Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Linux Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: linux-rust-validation-ubuntu22
+          workspaces: '. -> target'
+          cache-workspace-crates: 'false'
+
+      - name: Run WorkBuddy route tests
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "3f53d0f10ca492be83f716bb8bf742ec593eaa74"
+          sandbox="$RUNNER_TEMP/cockpit-rust-workbuddy"
+          mkdir -p "$sandbox"/{home,config,cache,data,state}
+          export XDG_CONFIG_HOME="$sandbox/config" XDG_CACHE_HOME="$sandbox/cache"
+          export XDG_DATA_HOME="$sandbox/data" XDG_STATE_HOME="$sandbox/state"
+          export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export HOME="$sandbox/home"
+          cargo test --locked -p cockpit-tools --lib codex_local_access_native_workbuddy_route_tests -- --test-threads=3 | tee "$RUNNER_TEMP/workbuddy-cargo.log"
+          grep -F '4 passed; 0 failed' "$RUNNER_TEMP/workbuddy-cargo.log"
+          printf '\nWorkBuddy route regression: 4 passed.\n' >> "$GITHUB_STEP_SUMMARY"
