@@ -1,5 +1,5 @@
 name: Cockpit Linux Rust validation
-run-name: Linux Rust validation (reset wakeup scheduling #3501)
+run-name: Linux Rust validation (Antigravity overnight interval)
 on:
   push:
     branches:
@@ -26,9 +26,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Use exact #3501 candidate source
+      - name: Use exact overnight interval candidate source
         run: |
-          git switch --detach 9f104cd669619686091ab4fc220421adac4087df
+          git switch --detach 4cbc4a54e0f6cd3f5761648d4d620f770c841acf
           printf 'Source: `%s`\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           printf 'Kernel: `%s`\n' "$(uname -srm)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -71,20 +71,19 @@ jobs:
           workspaces: '. -> target'
           cache-workspace-crates: 'false'
 
-      - name: Run quota reset and wakeup confirmation regressions
+      - name: Run Antigravity overnight interval regressions
         shell: bash
+        env:
+          TZ: America/New_York
         run: |
-          test "$(git rev-parse HEAD)" = "9f104cd669619686091ab4fc220421adac4087df"
-          sandbox="$RUNNER_TEMP/cockpit-rust-reset-wakeup"
+          test "$(git rev-parse HEAD)" = "4cbc4a54e0f6cd3f5761648d4d620f770c841acf"
+          sandbox="$RUNNER_TEMP/cockpit-rust-overnight-interval"
           mkdir -p "$sandbox"/{home,config,cache,data,state,codex,cockpit}
           export XDG_CONFIG_HOME="$sandbox/config" XDG_CACHE_HOME="$sandbox/cache"
           export XDG_DATA_HOME="$sandbox/data" XDG_STATE_HOME="$sandbox/state"
           export CODEX_HOME="$sandbox/codex" COCKPIT_TOOLS_TEST_DATA_DIR="$sandbox/cockpit"
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           export HOME="$sandbox/home"
-          cargo test --locked -p cockpit-tools --lib -- \
-            modules::wakeup_scheduler::tests::quota_reset_ \
-            modules::codex_wakeup_confirmation::tests::dispatch_requires_current_approval \
-            --test-threads=3 | tee "$RUNNER_TEMP/reset-wakeup.log"
-          grep -F '5 passed; 0 failed' "$RUNNER_TEMP/reset-wakeup.log"
-          printf '\nReset wakeup scheduler and confirmation regressions: 5 passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          cargo test --locked --package cockpit-tools --lib wakeup_scheduler::interval_schedule_tests:: -- --test-threads=1 | tee "$RUNNER_TEMP/overnight-interval.log"
+          grep -F '2 passed; 0 failed' "$RUNNER_TEMP/overnight-interval.log"
+          printf '\nAntigravity overnight interval regressions: 2 passed.\n' >> "$GITHUB_STEP_SUMMARY"
