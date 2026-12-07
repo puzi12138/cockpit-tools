@@ -1,5 +1,5 @@
 name: Cockpit Linux Rust validation
-run-name: Linux Rust validation (API service configuration #3512)
+run-name: Linux Rust validation (reset wakeup scheduling #3501)
 on:
   push:
     branches:
@@ -26,9 +26,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 2
 
-      - name: Use exact #3512 candidate source
+      - name: Use exact #3501 candidate source
         run: |
-          git switch --detach 54330dfbb3b04eb5e3cad19f36b448ec965a0cc8
+          git switch --detach 9f104cd669619686091ab4fc220421adac4087df
           printf 'Source: `%s`\n' "$(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
           printf 'Kernel: `%s`\n' "$(uname -srm)" >> "$GITHUB_STEP_SUMMARY"
 
@@ -71,18 +71,20 @@ jobs:
           workspaces: '. -> target'
           cache-workspace-crates: 'false'
 
-      - name: Run API service switch and detach regressions
+      - name: Run quota reset and wakeup confirmation regressions
         shell: bash
         run: |
-          test "$(git rev-parse HEAD)" = "54330dfbb3b04eb5e3cad19f36b448ec965a0cc8"
-          sandbox="$RUNNER_TEMP/cockpit-rust-api-service-switch"
-          mkdir -p "$sandbox"/{home,config,cache,data,state}
+          test "$(git rev-parse HEAD)" = "9f104cd669619686091ab4fc220421adac4087df"
+          sandbox="$RUNNER_TEMP/cockpit-rust-reset-wakeup"
+          mkdir -p "$sandbox"/{home,config,cache,data,state,codex,cockpit}
           export XDG_CONFIG_HOME="$sandbox/config" XDG_CACHE_HOME="$sandbox/cache"
           export XDG_DATA_HOME="$sandbox/data" XDG_STATE_HOME="$sandbox/state"
+          export CODEX_HOME="$sandbox/codex" COCKPIT_TOOLS_TEST_DATA_DIR="$sandbox/cockpit"
           export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
           export HOME="$sandbox/home"
-          cargo test --locked -p cockpit-tools --lib api_service_switch_tests -- --test-threads=3 | tee "$RUNNER_TEMP/api-service-switch.log"
-          grep -F '5 passed; 0 failed' "$RUNNER_TEMP/api-service-switch.log"
-          cargo test --locked -p cockpit-tools --lib api_service_detach_catalog_tests -- --test-threads=3 | tee "$RUNNER_TEMP/api-service-detach.log"
-          grep -F '2 passed; 0 failed' "$RUNNER_TEMP/api-service-detach.log"
-          printf '\nAPI service switch: 5 passed. API service detach: 2 passed.\n' >> "$GITHUB_STEP_SUMMARY"
+          cargo test --locked -p cockpit-tools --lib -- \
+            modules::wakeup_scheduler::tests::quota_reset_ \
+            modules::codex_wakeup_confirmation::tests::dispatch_requires_current_approval \
+            --test-threads=3 | tee "$RUNNER_TEMP/reset-wakeup.log"
+          grep -F '5 passed; 0 failed' "$RUNNER_TEMP/reset-wakeup.log"
+          printf '\nReset wakeup scheduler and confirmation regressions: 5 passed.\n' >> "$GITHUB_STEP_SUMMARY"
