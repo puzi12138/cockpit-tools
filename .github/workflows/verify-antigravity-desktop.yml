@@ -1,0 +1,42 @@
+name: Verify Antigravity background workers on Windows
+on:
+  push:
+    branches: ['verify/antigravity-desktop-946f33cd']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.repository == 'puzi12138/cockpit-tools'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '946f33cd81f90c5562b90335ace616390fdb89f1'
+          persist-credentials: false
+      - name: Run the changed Windows module on the hosted runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = '946f33cd81f90c5562b90335ace616390fdb89f1'
+          target_dir="$(cygpath -u "$RUNNER_TEMP")/antigravity-desktop-tests"
+          mkdir -p "$target_dir/src"
+          cp src-tauri/src/modules/antigravity_background{,_windows}.rs "$target_dir/src/"
+          cat > "$target_dir/src/lib.rs" <<'RS'
+          #![allow(dead_code)]
+          mod antigravity_background;
+          RS
+          cat > "$target_dir/Cargo.toml" <<'TOML'
+          [package]
+          name = "antigravity-desktop-verification"
+          version = "0.1.0"
+          edition = "2021"
+
+          [dependencies]
+          tokio = { version = "=1.52.0", features = ["process", "io-util", "time", "macros", "rt"] }
+          windows = { version = "=0.58.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Console", "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+          TOML
+          cargo test --manifest-path "$target_dir/Cargo.toml" --lib -- --list --ignored | tee "$target_dir/isolated.txt"
+          grep -F 'forced_console_descendant_uses_the_private_desktop: test' "$target_dir/isolated.txt"
+          cargo test --manifest-path "$target_dir/Cargo.toml" --lib antigravity_background::windows::tests:: -- --test-threads=1
+          cargo test --manifest-path "$target_dir/Cargo.toml" --lib antigravity_background::windows::tests::forced_console_descendant_uses_the_private_desktop -- --exact --ignored --test-threads=1
